@@ -1,0 +1,79 @@
+@startuml
+title Диаграмма автоматизации развёртывания
+
+skinparam componentStyle rectangle
+skinparam shadowing false
+skinparam packageStyle rectangle
+skinparam defaultTextAlignment left
+
+legend right
+  |= Обозначение |= Значение |
+  | <back:#D5F5E3>Terraform</back> | Создаётся и управляется Terraform |
+  | <back:#FDEDEC>Manual</back> | Настраивается вручную / через отдельный CI/CD |
+endlegend
+
+cloud "Yandex Cloud" {
+  package "Terraform-managed infrastructure" #D5F5E3 {
+    node "VPC Network" as vpc
+    node "Subnet 10.10.10.0/24" as subnet
+    node "Static External IP" as eip
+    node "NAT Instance\n2 vCPU / 2 GB" as nat
+    node "Bastion Host\n2 vCPU / 2 GB" as bastion
+    node "Portal App VM\n4 vCPU / 8 GB" as app
+    node "PostgreSQL VM\n4 vCPU / 16 GB" as pg
+    database "PostgreSQL Data Disk\n200 GB SSD" as pgdisk
+    node "Airflow VM\n2 vCPU / 4 GB" as airflow
+    database "Airflow Data Disk\n50 GB SSD" as airdisk
+  }
+
+  package "Manual / separate CI-CD configuration" #FDEDEC {
+    artifact "Portal application deploy" as deploy
+    artifact "PostgreSQL setup\n(users, DB, backups)" as pgsetup
+    artifact "Airflow setup\n(DAGs, connections)" as airflowsetup
+    artifact "Monitoring / alerts / secrets" as observability
+  }
+}
+
+vpc --> subnet
+eip --> nat
+subnet --> nat
+subnet --> bastion
+subnet --> app
+subnet --> pg
+subnet --> airflow
+
+pg --> pgdisk
+airflow --> airdisk
+
+bastion --> app : SSH/admin access
+bastion --> pg : SSH/admin access
+bastion --> airflow : SSH/admin access
+nat --> app : outbound internet
+nat --> pg : outbound internet
+nat --> airflow : outbound internet
+
+deploy ..> app
+pgsetup ..> pg
+airflowsetup ..> airflow
+observability ..> bastion
+observability ..> app
+observability ..> pg
+observability ..> airflow
+
+note right of nat
+Provides internet egress for private VMs
+end note
+
+note bottom of app
+Self-service portal / API layer
+end note
+
+note bottom of pg
+Stores application metadata and analytical service data
+end note
+
+note right of airflow
+Runs ETL / orchestration pipelines
+end note
+
+@enduml

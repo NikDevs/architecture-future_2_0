@@ -1,0 +1,86 @@
+@startuml
+!RELATIVE_INCLUDE="relative"
+!include puml_tmpl/C4_Container.puml
+
+LAYOUT_WITH_LEGEND()
+
+Person(businessUser, "Бизнес-пользователь", "Строит отчёты и анализирует показатели")
+Person(dataAnalyst, "Аналитик", "Настраивает витрины, следит за качеством данных")
+Person(clinicOperator, "Оператор клиники", "Работает в медицинском контуре")
+
+System_Boundary(future20, "Будущее 2.0 — целевая архитектура через год") {
+
+  Container(selfServicePortal, "Self-Service Data Portal", "Web", "Портал самообслуживания: поиск данных, конструктор отчётов, дашборды")
+  Container(semanticLayer, "Semantic / Metrics Layer", "BI semantic layer", "Единые бизнес-метрики, RLS/ABAC, дата-семантика")
+  Container(dataCatalog, "Data Catalog & Governance", "Catalog + Governance", "Каталог данных, lineage, data contracts, управление доступом")
+  Container(lakehouse, "Cloud Lakehouse Platform", "Object Storage + SQL/Compute", "Хранение и обработка аналитических данных: bronze/silver/gold")
+  Container(dataQuality, "Data Quality & Observability", "DQ platform", "Контроль качества, SLA, мониторинг пайплайнов")
+  Container(ingestion, "Ingestion / ELT Platform", "CDC + ETL/ELT", "Пакетная и потоковая загрузка данных")
+  Container(eventBus, "Event Streaming Platform", "Kafka / cloud messaging", "Событийная интеграция между доменами")
+  Container(apiIntegration, "API & Integration Layer", "API Gateway + integration services", "Интеграция доменов и внешних компаний")
+
+  Container_Boundary(domains, "Доменные контуры") {
+    Container(fintechDomain, "Финтех-домен", "Java / Go services", "Платежи, кредиты, счета, финансовые продукты")
+    Container(aiDomain, "ИИ-домен", "Python services", "ML/AI-сервисы для работы с медицинскими данными")
+    Container(coreMedicalDomain, "Медицинский операционный домен", "Clinical systems", "Операционные медицинские данные, карты, истории болезни, снимки")
+    Container(corpDomain, "Корпоративные домены", "Business services", "Персонал, инвентаризация, управленческие и операционные сервисы")
+  }
+
+  Container(legacyDwh, "Legacy DWH", "SQL Server 2008", "Временный источник данных на этапе миграции")
+  Container(legacyBi, "Legacy BI", "Power BI", "Старые отчёты до полного переноса")
+  Container(legacyEsb, "Legacy ESB", "Apache Camel", "Старая шина, постепенно выводится")
+}
+
+Rel(businessUser, selfServicePortal, "Получает отчёты и строит собственные срезы")
+Rel(dataAnalyst, dataCatalog, "Описывает и публикует data products")
+Rel(dataAnalyst, semanticLayer, "Определяет метрики и правила доступа")
+Rel(clinicOperator, coreMedicalDomain, "Работает с медицинскими данными")
+
+Rel(selfServicePortal, semanticLayer, "Запрашивает бизнес-метрики и витрины")
+Rel(selfServicePortal, dataCatalog, "Ищет доступные наборы данных")
+Rel(semanticLayer, lakehouse, "Читает gold-слой и доменные витрины")
+Rel(dataCatalog, lakehouse, "Получает метаданные, lineage, owner-ов")
+Rel(dataQuality, lakehouse, "Проверяет качество и SLA")
+Rel(ingestion, lakehouse, "Загружает данные в bronze/silver")
+Rel(eventBus, ingestion, "Передаёт бизнес-события")
+Rel(apiIntegration, ingestion, "Передаёт данные по API/интеграциям")
+
+Rel(fintechDomain, eventBus, "Публикует финансовые события")
+Rel(fintechDomain, apiIntegration, "API-интеграции")
+Rel(aiDomain, apiIntegration, "Передаёт агрегированные результаты / сервисные данные")
+Rel(coreMedicalDomain, apiIntegration, "Передаёт допустимые для интеграции данные")
+Rel(corpDomain, eventBus, "Публикует корпоративные события")
+Rel(corpDomain, apiIntegration, "API-интеграции")
+
+Rel(legacyDwh, ingestion, "CDC/replication на этапе миграции")
+Rel(legacyBi, legacyDwh, "Читает старые витрины")
+Rel(legacyEsb, apiIntegration, "Постепенная замена интеграций")
+
+note right of selfServicePortal
+Поддержка сценариев:
+- быстрая подготовка отчётности
+- self-service аналитика
+- масштабирование без роста связности
+end note
+
+note top of fintechDomain
+Независимое развитие домена:
+- отдельные сервисы
+- отдельные data products
+- минимизация логики в DWH
+end note
+
+note right of lakehouse
+Масштабирование новых бизнесов:
+- дешёвое хранение
+- разделение bronze/silver/gold
+- подключение новых доменов
+end note
+
+note top of coreMedicalDomain
+Медицинские карты, истории болезни,
+результаты исследований НЕ включаются
+в self-service витрину
+end note
+
+@enduml
